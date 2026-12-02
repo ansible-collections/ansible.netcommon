@@ -58,6 +58,7 @@ DOCUMENTATION = """
             - name: ansible_ssh_password
             - name: ansible_libssh_pass
             - name: ansible_libssh_password
+        secret: true
       password_prompt:
         description:
           - Text to match when using keyboard-interactive authentication to determine if the prompt is
@@ -75,6 +76,7 @@ DOCUMENTATION = """
         vars:
             - name: ansible_private_key_password
             - name: ansible_private_key_passphrase
+        secret: true
       host_key_auto_add:
         description: 'TODO: write it'
         env: [{name: ANSIBLE_LIBSSH_HOST_KEY_AUTO_ADD}]
@@ -675,8 +677,8 @@ class Connection(ConnectionBase):
 
             try:
                 self.sftp.put(
-                    to_bytes(in_path, errors="surrogate_or_strict"),
-                    to_bytes(out_path, errors="surrogate_or_strict"),
+                    to_text(in_path, errors="surrogate_or_strict"),
+                    to_text(out_path, errors="surrogate_or_strict"),
                 )
             except IOError:
                 raise AnsibleError("failed to transfer file to %s" % out_path)
@@ -720,8 +722,8 @@ class Connection(ConnectionBase):
 
         try:
             self.sftp.get(
-                to_bytes(in_path, errors="surrogate_or_strict"),
-                to_bytes(out_path, errors="surrogate_or_strict"),
+                to_text(in_path, errors="surrogate_or_strict"),
+                to_text(out_path, errors="surrogate_or_strict"),
             )
         except IOError:
             raise AnsibleError("failed to transfer file from %s" % in_path)
