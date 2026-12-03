@@ -3,3 +3,8 @@
 netcommon_remote_file: "netcommon_binary_test.bin"
 netcommon_delete_command: "delete bootflash:/netcommon_binary_test.bin no-prompt"
 netcommon_transfer_protocol: scp
+# The scp server is off by default too, and the lab topology does not turn it
+# on. Until it is enabled NX-OS answers the "scp -t" exec with a CLI parse
+# error, and libssh reports that as "SCP: invalid status code 83 received"
+# (83 is ASCII 'S', the first byte of "Syntax error while parsing ...").
+netcommon_transfer_setup_config: "feature scp-server"
