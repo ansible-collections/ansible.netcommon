@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - "net_get and net_put action plugins - report ``changed: true`` when the transfer succeeds after the idempotency check itself failed. The check leaves ``changed`` unset when it raises, so a file that was really downloaded or copied was reported as unchanged."
+  - "net_get and net_put action plugins - report ``changed: false`` when the transfer fails, instead of carrying over the value the idempotency check returned."
+  - "net_get and net_put action plugins - keep the idempotency check warning in ``msg`` when the transfer then fails, so the first error is no longer overwritten by the second."
