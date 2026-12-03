@@ -253,3 +253,85 @@ def test_handle_existing_file_removes_tmp_file_on_read_error(net_put_action):
         assert set(os.listdir(str(tmp_path))) == before
     finally:
         src.chmod(0o644)
+
+
+def _net_put_action(tmp_path, src):
+    """Build an ActionModule wired up for a run() call."""
+    action = object.__new__(ActionModule)
+    action._play_context = MagicMock()
+    action._play_context.connection = "ansible.netcommon.network_cli"
+    action._task = MagicMock()
+    action._task.args = {"src": str(src)}
+    action._connection = MagicMock()
+    action._connection.socket_path = "/fake/socket"
+    action._loader = MagicMock()
+    action._loader.get_basedir.return_value = str(tmp_path)
+    return action
+
+
+def _run_net_put(action, mock_conn, existing_file):
+    with patch(
+        "ansible_collections.ansible.netcommon.plugins.action.net_put.Connection",
+        return_value=mock_conn,
+    ):
+        with patch.object(ActionBase, "run", return_value={}):
+            with patch.object(ActionModule, "_handle_existing_file", **existing_file):
+                with patch.object(ActionModule, "_get_network_os", return_value="cisco.nxos"):
+                    return ActionModule.run(action, task_vars={})
+
+
+def test_net_put_run_changed_when_idempotency_check_raises(tmp_path):
+    """A failed check cannot prove the files match, so the copy that follows is a change."""
+    src = tmp_path / "payload.bin"
+    src.write_bytes(b"\x88\x89")
+
+    mock_conn = MagicMock()
+    mock_conn.get_option.return_value = 30
+
+    result = _run_net_put(
+        _net_put_action(tmp_path, src),
+        mock_conn,
+        {"side_effect": AnsibleError("scp get blew up")},
+    )
+
+    mock_conn.copy_file.assert_called_once()
+    assert result["changed"] is True
+    assert not result.get("failed")
+    assert "idempotency check failed" in result["msg"]
+
+
+def test_net_put_run_not_changed_when_copy_fails(tmp_path):
+    """The copy failed, so nothing on the device changed."""
+    src = tmp_path / "payload.bin"
+    src.write_bytes(b"\x88\x89")
+
+    mock_conn = MagicMock()
+    mock_conn.get_option.return_value = 30
+    mock_conn.copy_file.side_effect = Exception("SCP: invalid status code 83 received")
+
+    result = _run_net_put(_net_put_action(tmp_path, src), mock_conn, {"return_value": True})
+
+    assert result["failed"] is True
+    assert result["changed"] is False
+    assert "invalid status code 83" in result["msg"]
+
+
+def test_net_put_run_copy_failure_keeps_idempotency_warning(tmp_path):
+    """Both steps failed; the first error is the better clue and must survive."""
+    src = tmp_path / "payload.bin"
+    src.write_bytes(b"\x88\x89")
+
+    mock_conn = MagicMock()
+    mock_conn.get_option.return_value = 30
+    mock_conn.copy_file.side_effect = Exception("SCP: invalid status code 83 received")
+
+    result = _run_net_put(
+        _net_put_action(tmp_path, src),
+        mock_conn,
+        {"side_effect": AnsibleError("Syntax error while parsing 'scp -t x'")},
+    )
+
+    assert result["failed"] is True
+    assert result["changed"] is False
+    assert "invalid status code 83" in result["msg"]
+    assert "Syntax error while parsing" in result["msg"]

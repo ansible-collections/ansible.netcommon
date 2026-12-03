@@ -3,6 +3,15 @@
 - name: Load the platform specific transfer settings
   ansible.builtin.include_vars: "{{ os | lower }}.yaml"
 
+# Platforms that need their file transfer server switched on set this; the ones
+# that already answer scp/sftp out of the box leave it unset.
+- name: Enable the platform file transfer server
+  vars:
+    ansible_connection: ansible.netcommon.network_cli
+  ansible.netcommon.cli_config:
+    config: "{{ netcommon_transfer_setup_config }}"
+  when: netcommon_transfer_setup_config | default('', true) | length > 0
+
 - name: Generate a non-UTF-8 binary payload
   ansible.builtin.command:
     argv:

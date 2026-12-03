@@ -84,6 +84,7 @@ class ActionModule(ActionBase):
         conn = Connection(socket_path)
         sock_timeout = conn.get_option("persistent_command_timeout")
 
+        warning = None
         try:
             changed = self._handle_existing_file(conn, src, dest, proto, sock_timeout)
             if changed is False:
@@ -91,13 +92,21 @@ class ActionModule(ActionBase):
                 result["destination"] = dest
                 return result
         except Exception as exc:
-            result["msg"] = "Warning: %s idempotency check failed. Check dest" % exc
+            # The check could not prove that src and dest already match, so the
+            # download below still runs and has to be reported as a change.
+            changed = True
+            warning = "Warning: %s idempotency check failed. Check dest" % exc
+            result["msg"] = warning
 
         try:
             conn.get_file(source=src, destination=dest, proto=proto, timeout=sock_timeout)
         except Exception as exc:
+            changed = False
             result["failed"] = True
             result["msg"] = "Exception received: %s" % exc
+            if warning:
+                # Keep the earlier failure; it is usually the better clue.
+                result["msg"] += " [%s]" % warning
 
         result["changed"] = changed
         result["destination"] = dest
