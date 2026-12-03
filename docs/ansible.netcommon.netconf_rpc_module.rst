@@ -27,7 +27,8 @@ Requirements
 The below requirements are needed on the host that executes this module.
 
 - ncclient (>=v0.5.2)
-- jxmlease
+- jxmlease (for display=json)
+- xmltodict (for display=native)
 
 
 Parameters
@@ -70,6 +71,7 @@ Parameters
                                     <li>json</li>
                                     <li>pretty</li>
                                     <li>xml</li>
+                                    <li>native</li>
                         </ul>
                 </td>
                 <td>
@@ -161,7 +163,7 @@ Examples
           target:
             startup:
 
-    - name: get schema list with JSON output
+    - name: get schema list with JSON output (using jxmlease)
       ansible.netcommon.netconf_rpc:
         rpc: get
         content: |
@@ -172,7 +174,18 @@ Examples
           </filter>
         display: json
 
-    - name: get schema using XML request
+    - name: get schema list with JSON output (using xmltodict)
+      ansible.netcommon.netconf_rpc:
+        rpc: get
+        content: |
+          <filter>
+            <netconf-state xmlns="urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring">
+              <schemas/>
+            </netconf-state>
+          </filter>
+        display: native
+
+    - name: get schema using XML request with JSON output (using jxmlease)
       ansible.netcommon.netconf_rpc:
         rpc: get-schema
         xmlns: urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring
@@ -180,6 +193,15 @@ Examples
           <identifier>ietf-netconf-monitoring</identifier>
           <version>2010-10-04</version>
         display: json
+
+    - name: get schema using XML request with native output (using xmltodict)
+      ansible.netcommon.netconf_rpc:
+        rpc: get-schema
+        xmlns: urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring
+        content: |
+          <identifier>ietf-netconf-monitoring</identifier>
+          <version>2010-10-04</version>
+        display: native
 
 
 
