@@ -163,7 +163,7 @@ Examples
           target:
             startup:
 
-    - name: get schema list with JSON output (using jxmlease)
+    - name: get schema list with JSON output
       ansible.netcommon.netconf_rpc:
         rpc: get
         content: |
@@ -174,18 +174,7 @@ Examples
           </filter>
         display: json
 
-    - name: get schema list with JSON output (using xmltodict)
-      ansible.netcommon.netconf_rpc:
-        rpc: get
-        content: |
-          <filter>
-            <netconf-state xmlns="urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring">
-              <schemas/>
-            </netconf-state>
-          </filter>
-        display: native
-
-    - name: get schema using XML request with JSON output (using jxmlease)
+    - name: get schema using XML request
       ansible.netcommon.netconf_rpc:
         rpc: get-schema
         xmlns: urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring
@@ -193,15 +182,6 @@ Examples
           <identifier>ietf-netconf-monitoring</identifier>
           <version>2010-10-04</version>
         display: json
-
-    - name: get schema using XML request with native output (using xmltodict)
-      ansible.netcommon.netconf_rpc:
-        rpc: get-schema
-        xmlns: urn:ietf:params:xml:ns:yang:ietf-netconf-monitoring
-        content: |
-          <identifier>ietf-netconf-monitoring</identifier>
-          <version>2010-10-04</version>
-        display: native
 
 
 

@@ -162,6 +162,7 @@ except ImportError:
     from xml.etree.ElementTree import tostring
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.common.text.converters import to_text
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.netconf import (
     remove_namespaces,
@@ -176,7 +177,6 @@ from ansible_collections.ansible.netcommon.plugins.module_utils.utils.data impor
     xml_to_dict,
 )
 
-from ansible.module_utils.common.text.converters import to_text
 
 try:
     import jxmlease
