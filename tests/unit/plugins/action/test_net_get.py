@@ -9,11 +9,12 @@ __metaclass__ = type
 
 import os
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from ansible.module_utils.connection import ConnectionError
+from ansible.plugins.action import ActionBase
 
 from ansible_collections.ansible.netcommon.plugins.action.net_get import ActionModule
 
@@ -219,3 +220,77 @@ def test_handle_existing_file_remote_missing_returns_true(net_get_action):
         action, conn, "/remote/missing", str(dest), "scp", 10
     )
     assert result is True
+
+
+def _net_get_action(tmp_path):
+    """Build an ActionModule wired up for a run() call."""
+    action = object.__new__(ActionModule)
+    action._play_context = MagicMock()
+    action._play_context.connection = "ansible.netcommon.network_cli"
+    action._task = MagicMock()
+    action._task.args = {"src": "remote.bin", "dest": str(tmp_path / "local.bin")}
+    action._connection = MagicMock()
+    action._connection.socket_path = "/fake/socket"
+    action._loader = MagicMock()
+    action._loader.get_basedir.return_value = str(tmp_path)
+    return action
+
+
+def _run_net_get(action, mock_conn, existing_file):
+    with patch(
+        "ansible_collections.ansible.netcommon.plugins.action.net_get.Connection",
+        return_value=mock_conn,
+    ):
+        with patch.object(ActionBase, "run", return_value={}):
+            with patch.object(ActionModule, "_handle_dest_path", side_effect=lambda d: d):
+                with patch.object(ActionModule, "_handle_existing_file", **existing_file):
+                    with patch.object(ActionModule, "_get_network_os", return_value="cisco.nxos"):
+                        return ActionModule.run(action, task_vars={})
+
+
+def test_net_get_run_changed_when_idempotency_check_raises(tmp_path):
+    """A failed check cannot prove the files match, so the download that follows is a change."""
+    mock_conn = MagicMock()
+    mock_conn.get_option.return_value = 30
+
+    result = _run_net_get(
+        _net_get_action(tmp_path),
+        mock_conn,
+        {"side_effect": ConnectionError("scp get blew up")},
+    )
+
+    mock_conn.get_file.assert_called_once()
+    assert result["changed"] is True
+    assert not result.get("failed")
+    assert "idempotency check failed" in result["msg"]
+
+
+def test_net_get_run_not_changed_when_download_fails(tmp_path):
+    """The download failed, so no local file was produced."""
+    mock_conn = MagicMock()
+    mock_conn.get_option.return_value = 30
+    mock_conn.get_file.side_effect = Exception("SCP: invalid status code 83 received")
+
+    result = _run_net_get(_net_get_action(tmp_path), mock_conn, {"return_value": True})
+
+    assert result["failed"] is True
+    assert result["changed"] is False
+    assert "invalid status code 83" in result["msg"]
+
+
+def test_net_get_run_download_failure_keeps_idempotency_warning(tmp_path):
+    """Both steps failed; the first error is the better clue and must survive."""
+    mock_conn = MagicMock()
+    mock_conn.get_option.return_value = 30
+    mock_conn.get_file.side_effect = Exception("SCP: invalid status code 83 received")
+
+    result = _run_net_get(
+        _net_get_action(tmp_path),
+        mock_conn,
+        {"side_effect": ConnectionError("Syntax error while parsing 'scp -f x'")},
+    )
+
+    assert result["failed"] is True
+    assert result["changed"] is False
+    assert "invalid status code 83" in result["msg"]
+    assert "Syntax error while parsing" in result["msg"]

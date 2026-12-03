@@ -110,6 +110,7 @@ class ActionModule(ActionBase):
 
         if dest is None:
             dest = src_file_path_name
+        warning = None
         try:
             changed = self._handle_existing_file(conn, output_file, dest, proto, sock_timeout)
             if changed is False:
@@ -120,7 +121,11 @@ class ActionModule(ActionBase):
                     os.remove(output_file)
                 return result
         except Exception as exc:
-            result["msg"] = "Warning: %s idempotency check failed. Check dest" % exc
+            # The check could not prove that src and dest already match, so the
+            # copy below still runs and has to be reported as a change.
+            changed = True
+            warning = "Warning: %s idempotency check failed. Check dest" % exc
+            result["msg"] = warning
 
         try:
             conn.copy_file(
@@ -136,8 +141,12 @@ class ActionModule(ActionBase):
                     # of file transfer
                     result["msg"] = "Warning: iosxr scp server pre close issue. Please check dest"
             else:
+                changed = False
                 result["failed"] = True
                 result["msg"] = "Exception received: %s" % exc
+                if warning:
+                    # Keep the earlier failure; it is usually the better clue.
+                    result["msg"] += " [%s]" % warning
 
         if mode == "text":
             # Cleanup tmp file expanded wih ansible vars

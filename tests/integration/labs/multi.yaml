@@ -73,6 +73,7 @@ nodes:
 
           feature nxapi
           feature netconf
+          feature scp-server
 
           no password strength-check
           username admin password 5 $5$AADOBF$GVXUV2cvmlZH42xDu6wnqfBpV9gXF61WGVNrGF5Gk6C  role network-admin
