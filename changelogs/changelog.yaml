@@ -1141,3 +1141,39 @@ releases:
       - release_summary.yml
       - unit-devel-test-fix.yml
     release_date: "2026-11-12"
+  8.8.1:
+    changes:
+      bugfixes:
+        - enable become plugin - declare the type of ``become_pass`` so the plugin loads
+          with ansible-core 2.22 (https://github.com/ansible-collections/ansible.netcommon/issues/832).
+        - net_get and net_put action plugins - compute the idempotency checksum by reading
+          both files in binary instead of decoding them as text, so binary and non-UTF-8
+          encoded files no longer fail with ``'utf-8' codec can't decode byte``.
+        - net_get and net_put action plugins - keep the idempotency check warning in
+          ``msg`` when the transfer then fails, so the first error is no longer overwritten
+          by the second.
+        - net_get and net_put action plugins - remove the temporary uuid-named file
+          left behind in the playbook directory when the idempotency check could not
+          read one of the files.
+        - "net_get and net_put action plugins - report ``changed: false`` when the transfer
+          fails, instead of carrying over the value the idempotency check returned."
+        - "net_get and net_put action plugins - report ``changed: true`` when the transfer
+          succeeds after the idempotency check itself failed. The check leaves ``changed``
+          unset when it raises, so a file that was really downloaded or copied was reported
+          as unchanged."
+        - netconf - pass plain strings to ncclient when ``use_libssh`` is enabled so
+          ssh-python does not reject ``AnsibleUnsafeBytes`` from Ansible credentials
+          (https://github.com/ansible-collections/ansible.netcommon/issues/815).
+        - network_cli - the deprecation warning for ``ssh_type=paramiko`` is now shown
+          in playbook output. It was previously raised inside the persistent connection
+          process with ``display.deprecated()``, which only reached the Ansible log
+          file (when ``log_path`` was set) and never the playbook or automation controller
+          job output. It is now queued on the connection and relayed to the controller,
+          the same way the ``ssh_type=auto`` fallback warning is (https://redhat.atlassian.net/browse/AAP-103126).
+    fragments:
+      - 815-netconf-libssh-native-text.yml
+      - 824-net-get-put-binary-idempotency.yml
+      - 832-enable-become-pass-type.yml
+      - AAP-103126-paramiko-deprecation-warning.yml
+      - net-get-put-changed-after-failed-idempotency-check.yml
+    release_date: "2026-12-15"
