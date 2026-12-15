@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - network_cli - with ``ssh_type=libssh``, strip ANSI escape codes per complete line instead of per read, so an escape sequence split across two reads no longer ends up in the command output or keeps the prompt from matching (https://github.com/ansible-collections/ansible.netcommon/issues/808).
