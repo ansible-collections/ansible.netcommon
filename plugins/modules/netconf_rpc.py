@@ -56,9 +56,11 @@ options:
     - json
     - pretty
     - xml
+    - native
 requirements:
 - ncclient (>=v0.5.2)
-- jxmlease
+- jxmlease (for display=json)
+- xmltodict (for display=native)
 notes:
 - This module requires the NETCONF system service be enabled on the remote device
   being managed.
@@ -160,6 +162,7 @@ except ImportError:
     from xml.etree.ElementTree import tostring
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.common.text.converters import to_text
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.netconf import (
     remove_namespaces,
@@ -169,6 +172,9 @@ from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.u
 )
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.netconf.netconf import (
     dispatch,
+)
+from ansible_collections.ansible.netcommon.plugins.module_utils.utils.data import (
+    xml_to_dict,
 )
 
 
@@ -236,7 +242,7 @@ def main():
         rpc=dict(type="str", required=True),
         xmlns=dict(type="str"),
         content=dict(),
-        display=dict(choices=["json", "pretty", "xml"]),
+        display=dict(choices=["json", "pretty", "xml", "native"]),
     )
 
     module = AnsibleModule(argument_spec=argument_spec, supports_check_mode=True)
@@ -280,6 +286,11 @@ def main():
             raise ValueError(xml_resp)
     elif display == "pretty":
         output = tostring(response, pretty_print=True, encoding="unicode")
+    elif display == "native":
+        try:
+            output = xml_to_dict(xml_resp)
+        except Exception as exc:
+            module.fail_json(msg=to_text(exc))
 
     result = {"stdout": xml_resp, "output": output}
 
