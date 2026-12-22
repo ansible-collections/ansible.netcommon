@@ -18,7 +18,6 @@ from ansible_collections.ansible.netcommon.plugins.plugin_utils.os_discovery imp
         ("Cisco IOS Software, Version 15.2", "cisco.ios.ios"),
         ("Cisco IOS XE Software, Version 17.9", "cisco.ios.ios"),
         ("Arista vEOS\nSoftware image version: 4.32.0F", "arista.eos.eos"),
-        ("Version: VyOS 1.4.0", "vyos.vyos.vyos"),
     ],
 )
 def test_fingerprints_share_one_probe(output, expected):

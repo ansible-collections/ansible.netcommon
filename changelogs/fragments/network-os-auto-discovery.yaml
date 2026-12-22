@@ -1,2 +1,2 @@
 minor_changes:
-  - network_cli - add opt-in network OS discovery for IOS, EOS and VyOS, with configurable CLI fingerprints and single-session plugin selection.
+  - network_cli - add opt-in network OS discovery for IOS and EOS, with configurable CLI fingerprints and single-session plugin selection.

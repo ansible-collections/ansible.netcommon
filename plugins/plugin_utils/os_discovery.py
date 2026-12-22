@@ -24,13 +24,6 @@ DEFAULT_DISCOVERY_RULES = [
             r"(?m)^Arista\s+",
         ],
     },
-    {
-        "network_os": "vyos.vyos.vyos",
-        "cmd": "show version",
-        "search_patterns": [
-            r"(?m)^\s*Version:\s+VyOS\b",
-        ],
-    },
 ]
 
 

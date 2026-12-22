@@ -56,7 +56,7 @@ options:
   network_os_auto_discover:
     description:
     - Detect the platform when network_os is unset, using read-only CLI probes.
-    - Supports IOS, EOS and VyOS by default. Explicit network_os takes precedence.
+    - Supports IOS and EOS by default. Explicit network_os takes precedence.
     - Detection requires a complete response ending at a CLI prompt. Paged responses
       may time out; configure network_os explicitly for such devices.
     type: boolean

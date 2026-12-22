@@ -1427,7 +1427,6 @@ def test_missing_os_disabled_before_ssh():
     [
         ("cisco.ios.ios", b"Cisco IOS Software, Version 15.2"),
         ("arista.eos.eos", b"Arista vEOS"),
-        ("vyos.vyos.vyos", b"Version: VyOS 1.4.0"),
     ],
 )
 def test_discovery_replaces_plugins(conn, network_os, output):

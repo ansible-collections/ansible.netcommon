@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run with a Python environment containing ansible-core and paramiko.
 
-Uses installed cisco.ios, arista.eos and vyos.vyos collections and loopback only.
+Uses installed cisco.ios and arista.eos collections and loopback only.
 No external devices or credentials are used. Run from the collection root.
 """
 
@@ -49,7 +49,7 @@ class Device(paramiko.ServerInterface):
 
 
 def verify(platform, version, expected=None, explicit=False, enabled=True):
-    prompt = "vyos@device:~$ " if platform == "vyos.vyos.vyos" else "device# "
+    prompt = "device# "
     commands = []
     sessions = []
     listener = socket.socket()
@@ -191,7 +191,6 @@ def verify(platform, version, expected=None, explicit=False, enabled=True):
 if __name__ == "__main__":
     verify("cisco.ios.ios", "Cisco IOS Software, Version 15.2")
     verify("arista.eos.eos", "Arista vEOS\nSoftware image version: 4.32.0F")
-    verify("vyos.vyos.vyos", "Version: VyOS 1.4.0")
     verify(
         "cisco.ios.ios",
         "Cisco IOS Software, Version 15.2",

@@ -14,8 +14,8 @@ Enable discovery on `ansible.netcommon.network_cli` when the platform is unknown
 ```
 
 Leave `ansible_network_os` unset. Install the vendor collection on the controller.
-Built-in fingerprints cover `cisco.ios.ios` (IOS and IOS-XE), `arista.eos.eos`
-and `vyos.vyos.vyos`. Explicit `ansible_network_os` takes precedence.
+Built-in fingerprints cover `cisco.ios.ios` (IOS and IOS-XE) and `arista.eos.eos`.
+Explicit `ansible_network_os` takes precedence.
 The existing SSH transport requirements still apply; discovery adds no library dependencies.
 
 You can also enable discovery using `ANSIBLE_NETWORK_OS_AUTO_DISCOVER=true` or
@@ -41,7 +41,7 @@ ansible_network_os_discovery_rules:
     cmd: show identity
     search_patterns:
       - '^ExampleOS version:'
-  - network_os: vyos.vyos.vyos
+  - network_os: cisco.ios.ios
     search_patterns: []
 ```
 
@@ -72,8 +72,8 @@ python tests/integration/targets/network_os_discovery/files/verify_discovery.py
 ```
 
 Run from the collection root with `ansible-playbook` on PATH and the collection root
-in `ANSIBLE_COLLECTIONS_PATH`. The test environment needs paramiko, cisco.ios,
-arista.eos and vyos.vyos. It generates an ephemeral SSH host key and binds to
+in `ANSIBLE_COLLECTIONS_PATH`. The test environment needs paramiko, cisco.ios
+and arista.eos. It generates an ephemeral SSH host key and binds to
 127.0.0.1; no network appliances are needed. It checks repeated tasks reuse one SSH
 session, explicit platform compatibility, unknown/ambiguous output and disabled discovery.
 Simulated version text is not a substitute for hardware validation.
