@@ -50,24 +50,13 @@ options:
     - Configures the device platform network operating system.  This value is used
       to load the correct terminal and cliconf plugins to communicate with the remote
       device.
+    - When unset, warns and attempts automatic discovery using read-only CLI probes.
+      Built-in fingerprints support IOS and EOS. Set this option explicitly to skip discovery.
+    - Discovery requires a complete response ending at a CLI prompt. Paged responses
+      may time out; configure the platform explicitly for such devices.
     type: string
     vars:
     - name: ansible_network_os
-  network_os_auto_discover:
-    description:
-    - Detect the platform when network_os is unset, using read-only CLI probes.
-    - Supports IOS and EOS by default. Explicit network_os takes precedence.
-    - Detection requires a complete response ending at a CLI prompt. Paged responses
-      may time out; configure network_os explicitly for such devices.
-    type: boolean
-    default: false
-    env:
-    - name: ANSIBLE_NETWORK_OS_AUTO_DISCOVER
-    ini:
-    - section: persistent_connection
-      key: network_os_auto_discover
-    vars:
-    - name: ansible_network_os_auto_discover
   network_os_discovery_rules:
     description:
     - Custom rules with network_os (plugin FQCN), cmd and search_patterns (regex list).
@@ -1015,6 +1004,7 @@ class Connection(NetworkConnectionBase):
         self._single_user_mode = False
 
         self._os_discovery_pending = not bool(self._network_os)
+        self._os_discovery_warning_sent = False
         self._discovery_options = (None, None, None)
         self._load_platform_plugins(self._network_os or "ansible.netcommon.default")
 
@@ -1253,12 +1243,14 @@ class Connection(NetworkConnectionBase):
 
         if not self.connected:
             if self._os_discovery_pending:
-                if not self.get_option("network_os_auto_discover"):
-                    raise AnsibleConnectionFailure(
-                        "Unable to automatically determine host network os. Please "
-                        "manually configure ansible_network_os value for this host "
-                        "or enable network_os_auto_discover"
+                if not self._os_discovery_warning_sent:
+                    self.queue_message(
+                        "warning",
+                        "ansible_network_os is not set for %s; attempting network OS "
+                        "auto-discovery. Set ansible_network_os explicitly to skip discovery."
+                        % self._play_context.remote_addr,
                     )
+                    self._os_discovery_warning_sent = True
                 build_discovery_rules(self.get_option("network_os_discovery_rules"))
             self.ssh_type_conn._set_log_channel(self._get_log_channel())
             self.ssh_type_conn.force_persistence = self.force_persistence

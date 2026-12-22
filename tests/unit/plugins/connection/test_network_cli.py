@@ -1412,14 +1412,43 @@ def test_flush_transcript_log_restrictive_permissions(conn, tmp_path):
     assert oct(outfile.stat().st_mode & 0o777) == oct(0o600)
 
 
-def test_missing_os_disabled_before_ssh():
+def test_missing_os_discovers_and_warns_once():
     pc = PlayContext()
     conn = connection_loader.get("ansible.netcommon.network_cli", pc, "/dev/null")
-    conn.set_options(direct={"network_os_auto_discover": False, "ssh_type": "paramiko"})
+    conn.set_options(direct={"ssh_type": "paramiko"})
+    conn._ssh_type_conn = MagicMock()
+    conn.receive = MagicMock()
+    with patch.object(conn, "_discover_platform") as discover, patch.object(
+        conn, "queue_message"
+    ) as queue, patch.object(conn, "_on_open_shell"):
+        conn._connect()
+        conn._connect()
+    discover.assert_called_once()
+    warnings = [call.args[1] for call in queue.call_args_list if call.args[0] == "warning"]
+    assert len(warnings) == 1
+    assert "ansible_network_os is not set" in warnings[0]
+    assert "auto-discovery" in warnings[0]
+
+
+def test_explicit_os_skips_discovery_and_warning(conn):
+    conn.set_options(direct={"ssh_type": "paramiko"})
+    conn._ssh_type_conn = MagicMock()
+    conn.receive = MagicMock()
+    with patch.object(conn, "_discover_platform") as discover, patch.object(
+        conn, "queue_message"
+    ) as queue, patch.object(conn, "_on_open_shell"):
+        conn._connect()
+    discover.assert_not_called()
+    assert not any(call.args[0] == "warning" for call in queue.call_args_list)
+
+
+def test_invalid_discovery_rules_fail_before_ssh():
+    conn = connection_loader.get("ansible.netcommon.network_cli", PlayContext(), "/dev/null")
+    conn.set_options(direct={"ssh_type": "paramiko", "network_os_discovery_rules": [{}]})
     with patch.object(conn.ssh_type_conn, "_connect") as connect:
-        with pytest.raises(AnsibleConnectionFailure, match="enable network_os_auto_discover"):
+        with pytest.raises(AnsibleConnectionFailure, match="FQCN"):
             conn._connect()
-        connect.assert_not_called()
+    connect.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -1430,7 +1459,7 @@ def test_missing_os_disabled_before_ssh():
     ],
 )
 def test_discovery_replaces_plugins(conn, network_os, output):
-    conn.set_options(direct={"network_os_auto_discover": True, "ssh_type": "paramiko"})
+    conn.set_options(direct={"ssh_type": "paramiko"})
     conn._os_discovery_pending = True
     cliconf = MagicMock()
     with patch.object(conn, "send", return_value=output) as send, patch(
@@ -1446,7 +1475,7 @@ def test_discovery_replaces_plugins(conn, network_os, output):
 
 
 def test_discovery_failure_closes_session(conn):
-    conn.set_options(direct={"network_os_auto_discover": True, "ssh_type": "paramiko"})
+    conn.set_options(direct={"ssh_type": "paramiko"})
     conn._os_discovery_pending = True
     conn._ssh_type_conn = MagicMock()
     conn.receive = MagicMock()
@@ -1469,7 +1498,7 @@ def test_discovery_missing_terminal_fails(conn):
 
 
 def test_discovery_precedes_become_and_initialization(conn):
-    conn.set_options(direct={"network_os_auto_discover": True, "ssh_type": "paramiko"})
+    conn.set_options(direct={"ssh_type": "paramiko"})
     conn._os_discovery_pending = True
     conn._ssh_type_conn = MagicMock()
     conn.receive = MagicMock()

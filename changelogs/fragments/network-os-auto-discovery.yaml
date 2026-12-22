@@ -1,2 +1,2 @@
 minor_changes:
-  - network_cli - add opt-in network OS discovery for IOS and EOS, with configurable CLI fingerprints and single-session plugin selection.
+  - network_cli - automatically discover IOS or EOS when ansible_network_os is unset, emit a warning, and select platform plugins within the same SSH session. Custom CLI fingerprints are configurable.

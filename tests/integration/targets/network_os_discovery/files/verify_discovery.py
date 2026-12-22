@@ -48,7 +48,7 @@ class Device(paramiko.ServerInterface):
         return True
 
 
-def verify(platform, version, expected=None, explicit=False, enabled=True):
+def verify(platform, version, expected=None, explicit=False):
     prompt = "device# "
     commands = []
     sessions = []
@@ -110,7 +110,6 @@ def verify(platform, version, expected=None, explicit=False, enabled=True):
                 "ansible_host": "127.0.0.1",
                 "ansible_port": port,
                 "ansible_connection": "ansible.netcommon.network_cli",
-                "ansible_network_os_auto_discover": enabled,
                 "ansible_user": "test",
                 "ansible_password": "test",
                 "ansible_network_cli_ssh_type": "paramiko",
@@ -168,13 +167,15 @@ def verify(platform, version, expected=None, explicit=False, enabled=True):
                 assert result.returncode == 0, output
                 if not explicit:
                     assert "Auto-discovered network_os: " + platform in output, output
+                    assert "ansible_network_os is not set" in output, output
+                else:
+                    assert "ansible_network_os is not set" not in output, output
                 assert len(sessions) == 1, (sessions, commands)
                 assert commands.count("show version") >= 2, commands
             print(
                 "PASS",
                 platform,
                 "explicit=" + str(explicit),
-                "enabled=" + str(enabled),
                 "sessions=" + str(len(sessions)),
                 "commands=" + repr(commands),
             )
@@ -195,13 +196,6 @@ if __name__ == "__main__":
         "cisco.ios.ios",
         "Cisco IOS Software, Version 15.2",
         explicit=True,
-        enabled=False,
     )
     verify("unknown", "Unknown network OS", expected="auto-discovery failed")
     verify("ambiguous", "Cisco IOS Software\nArista vEOS", expected="Ambiguous")
-    verify(
-        "disabled",
-        "Unknown network OS",
-        expected="enable network_os_auto_discover",
-        enabled=False,
-    )

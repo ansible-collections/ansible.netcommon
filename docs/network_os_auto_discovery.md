@@ -1,13 +1,13 @@
 # Network OS auto-discovery
 
-Enable discovery on `ansible.netcommon.network_cli` when the platform is unknown:
+When the platform is unknown, leave `ansible_network_os` unset. The
+`ansible.netcommon.network_cli` connection warns and attempts discovery automatically:
 
 ```yaml
 - hosts: network
   gather_facts: false
   vars:
     ansible_connection: ansible.netcommon.network_cli
-    ansible_network_os_auto_discover: true
   tasks:
     - ansible.netcommon.cli_command:
         command: show version
@@ -18,9 +18,16 @@ Built-in fingerprints cover `cisco.ios.ios` (IOS and IOS-XE) and `arista.eos.eos
 Explicit `ansible_network_os` takes precedence.
 The existing SSH transport requirements still apply; discovery adds no library dependencies.
 
-You can also enable discovery using `ANSIBLE_NETWORK_OS_AUTO_DISCOVER=true` or
-`network_os_auto_discover = true` in the `persistent_connection` section of ansible.cfg.
-It defaults to false. With discovery disabled, an unset platform fails before SSH connects.
+There is no enable flag. A warning is emitted once per connection instance when
+an unset platform triggers discovery:
+
+```text
+ansible_network_os is not set for <host>; attempting network OS auto-discovery.
+Set ansible_network_os explicitly to skip discovery.
+```
+
+This changes the previous missing-platform failure behavior: read-only probe
+commands are now sent automatically when the OS is unset.
 
 Discovery reads the initial prompt with a bootstrap terminal and sends `show version`
 once for all built-in fingerprints. It then loads the selected terminal and cliconf
@@ -75,5 +82,5 @@ Run from the collection root with `ansible-playbook` on PATH and the collection 
 in `ANSIBLE_COLLECTIONS_PATH`. The test environment needs paramiko, cisco.ios
 and arista.eos. It generates an ephemeral SSH host key and binds to
 127.0.0.1; no network appliances are needed. It checks repeated tasks reuse one SSH
-session, explicit platform compatibility, unknown/ambiguous output and disabled discovery.
+session, explicit platform compatibility, unknown/ambiguous output and automatic-discovery warnings.
 Simulated version text is not a substitute for hardware validation.
