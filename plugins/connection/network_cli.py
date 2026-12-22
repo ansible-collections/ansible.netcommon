@@ -53,6 +53,31 @@ options:
     type: string
     vars:
     - name: ansible_network_os
+  network_os_auto_discover:
+    description:
+    - Detect the platform when network_os is unset, using read-only CLI probes.
+    - Supports IOS, EOS and VyOS by default. Explicit network_os takes precedence.
+    - Detection requires a complete response ending at a CLI prompt. Paged responses
+      may time out; configure network_os explicitly for such devices.
+    type: boolean
+    default: false
+    env:
+    - name: ANSIBLE_NETWORK_OS_AUTO_DISCOVER
+    ini:
+    - section: persistent_connection
+      key: network_os_auto_discover
+    vars:
+    - name: ansible_network_os_auto_discover
+  network_os_discovery_rules:
+    description:
+    - Custom rules with network_os (plugin FQCN), cmd and search_patterns (regex list).
+    - A rule replaces the built-in rule for that OS. An empty pattern list disables it.
+    - Commands run before privilege escalation. Only configure trusted read-only commands.
+    type: list
+    elements: dict
+    default: []
+    vars:
+    - name: ansible_network_os_discovery_rules
   remote_user:
     description:
     - The username used to authenticate to the remote device when the SSH connection
@@ -347,6 +372,10 @@ from ansible_collections.ansible.netcommon.plugins.connection.libssh import HAS_
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.utils import to_list
 from ansible_collections.ansible.netcommon.plugins.plugin_utils.connection_base import (
     NetworkConnectionBase,
+)
+from ansible_collections.ansible.netcommon.plugins.plugin_utils.os_discovery import (
+    build_discovery_rules,
+    discover_network_os,
 )
 
 
@@ -985,42 +1014,56 @@ class Connection(NetworkConnectionBase):
 
         self._single_user_mode = False
 
-        if self._network_os:
-            self._terminal = terminal_loader.get(self._network_os, self)
-            if not self._terminal:
-                raise AnsibleConnectionFailure("network os %s is not supported" % self._network_os)
+        self._os_discovery_pending = not bool(self._network_os)
+        self._discovery_options = (None, None, None)
+        self._load_platform_plugins(self._network_os or "ansible.netcommon.default")
 
-            self.cliconf = cliconf_loader.get(self._network_os, self)
-            if not self.cliconf:
-                self.queue_message(
-                    "vvvv",
-                    "unable to load cliconf for network_os %s. Falling back to default"
-                    % self._network_os,
-                )
-                self.cliconf = cliconf_loader.get("ansible.netcommon.default", self)
-                if not self.cliconf:
-                    raise AnsibleConnectionFailure("Couldn't load fallback cliconf plugin")
+    def _load_platform_plugins(self, network_os):
+        self._terminal = terminal_loader.get(network_os, self)
+        if not self._terminal:
+            raise AnsibleConnectionFailure("network os %s is not supported" % network_os)
 
-            self._sub_plugin = {
-                "type": "cliconf",
-                "name": self.cliconf._load_name,
-                "obj": self.cliconf,
-            }
+        self.cliconf = cliconf_loader.get(network_os, self)
+        if not self.cliconf:
             self.queue_message(
                 "vvvv",
-                "loaded cliconf plugin %s from path %s for network_os %s"
-                % (
-                    self.cliconf._load_name,
-                    self.cliconf._original_path,
-                    self._network_os,
-                ),
+                "unable to load cliconf for network_os %s. Falling back to default" % network_os,
             )
-        else:
-            raise AnsibleConnectionFailure(
-                "Unable to automatically determine host network os. Please "
-                "manually configure ansible_network_os value for this host"
-            )
-        self.queue_message("log", "network_os is set to %s" % self._network_os)
+            self.cliconf = cliconf_loader.get("ansible.netcommon.default", self)
+            if not self.cliconf:
+                raise AnsibleConnectionFailure("Couldn't load fallback cliconf plugin")
+
+        self._sub_plugin = {
+            "type": "cliconf",
+            "name": self.cliconf._load_name,
+            "obj": self.cliconf,
+        }
+        self.queue_message(
+            "vvvv",
+            "loaded cliconf plugin %s from path %s for network_os %s"
+            % (
+                self.cliconf._load_name,
+                self.cliconf._original_path,
+                network_os,
+            ),
+        )
+
+    def _discover_platform(self):
+        rules = build_discovery_rules(self.get_option("network_os_discovery_rules"))
+        network_os = discover_network_os(
+            lambda command: self.send(command=to_bytes(command)), rules
+        )
+        self._load_platform_plugins(network_os)
+        self.cliconf.set_options(*self._discovery_options)
+        self._network_os = network_os
+        self._play_context.network_os = network_os
+        self._os_discovery_pending = False
+        self.queue_message("vvv", "Auto-discovered network_os: %s" % network_os)
+
+    @ensure_connect
+    def get_capabilities(self):
+        # Resolve the real sub-plugin before binding a capabilities RPC.
+        return self.cliconf.get_capabilities()
 
     @property
     def ssh_type(self):
@@ -1126,6 +1169,7 @@ class Connection(NetworkConnectionBase):
         return options
 
     def set_options(self, task_keys=None, var_options=None, direct=None):
+        self._discovery_options = (task_keys, var_options, direct)
         super(Connection, self).set_options(
             task_keys=task_keys, var_options=var_options, direct=direct
         )
@@ -1208,6 +1252,14 @@ class Connection(NetworkConnectionBase):
         self._single_user_mode = self.get_option("single_user_mode")
 
         if not self.connected:
+            if self._os_discovery_pending:
+                if not self.get_option("network_os_auto_discover"):
+                    raise AnsibleConnectionFailure(
+                        "Unable to automatically determine host network os. Please "
+                        "manually configure ansible_network_os value for this host "
+                        "or enable network_os_auto_discover"
+                    )
+                build_discovery_rules(self.get_option("network_os_discovery_rules"))
             self.ssh_type_conn._set_log_channel(self._get_log_channel())
             self.ssh_type_conn.force_persistence = self.force_persistence
 
@@ -1277,6 +1329,13 @@ class Connection(NetworkConnectionBase):
                 newline=newline,
                 check_all=check_all,
             )
+
+            if self._os_discovery_pending:
+                try:
+                    self._discover_platform()
+                except Exception:
+                    self.close()
+                    raise
 
             if self._play_context.become:
                 self.queue_message("vvvv", "firing event: on_become")

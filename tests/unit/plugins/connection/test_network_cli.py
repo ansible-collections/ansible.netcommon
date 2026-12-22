@@ -57,7 +57,7 @@ def plugin_fixture(monkeypatch):
     return conn
 
 
-@pytest.mark.parametrize("network_os", [None, "invalid"])
+@pytest.mark.parametrize("network_os", ["invalid"])
 def test_network_cli_invalid_os(network_os):
     pc = PlayContext()
     pc.network_os = network_os
@@ -1410,3 +1410,79 @@ def test_flush_transcript_log_restrictive_permissions(conn, tmp_path):
     outfile = output_dir / "10.0.0.1_22.jsonl"
     assert outfile.exists()
     assert oct(outfile.stat().st_mode & 0o777) == oct(0o600)
+
+
+def test_missing_os_disabled_before_ssh():
+    pc = PlayContext()
+    conn = connection_loader.get("ansible.netcommon.network_cli", pc, "/dev/null")
+    conn.set_options(direct={"network_os_auto_discover": False, "ssh_type": "paramiko"})
+    with patch.object(conn.ssh_type_conn, "_connect") as connect:
+        with pytest.raises(AnsibleConnectionFailure, match="enable network_os_auto_discover"):
+            conn._connect()
+        connect.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "network_os,output",
+    [
+        ("cisco.ios.ios", b"Cisco IOS Software, Version 15.2"),
+        ("arista.eos.eos", b"Arista vEOS"),
+        ("vyos.vyos.vyos", b"Version: VyOS 1.4.0"),
+    ],
+)
+def test_discovery_replaces_plugins(conn, network_os, output):
+    conn.set_options(direct={"network_os_auto_discover": True, "ssh_type": "paramiko"})
+    conn._os_discovery_pending = True
+    cliconf = MagicMock()
+    with patch.object(conn, "send", return_value=output) as send, patch(
+        "ansible_collections.ansible.netcommon.plugins.connection.network_cli.cliconf_loader.get",
+        return_value=cliconf,
+    ):
+        conn._discover_platform()
+    assert conn._network_os == network_os
+    assert conn._play_context.network_os == network_os
+    assert not conn._os_discovery_pending
+    assert conn.cliconf is cliconf
+    send.assert_called_once_with(command=b"show version")
+
+
+def test_discovery_failure_closes_session(conn):
+    conn.set_options(direct={"network_os_auto_discover": True, "ssh_type": "paramiko"})
+    conn._os_discovery_pending = True
+    conn._ssh_type_conn = MagicMock()
+    conn.receive = MagicMock()
+    with patch.object(
+        conn, "_discover_platform", side_effect=AnsibleConnectionFailure("unknown")
+    ), patch.object(conn, "close") as close:
+        with pytest.raises(AnsibleConnectionFailure, match="unknown"):
+            conn._connect()
+    close.assert_called_once()
+
+
+def test_discovery_missing_terminal_fails(conn):
+    conn.set_options(direct={"ssh_type": "paramiko"})
+    with patch.object(conn, "send", return_value=b"Cisco IOS Software"), patch.object(
+        terminal_loader, "get", return_value=None
+    ):
+        with pytest.raises(AnsibleConnectionFailure, match="not supported"):
+            conn._discover_platform()
+    assert conn._network_os == "fakeos"
+
+
+def test_discovery_precedes_become_and_initialization(conn):
+    conn.set_options(direct={"network_os_auto_discover": True, "ssh_type": "paramiko"})
+    conn._os_discovery_pending = True
+    conn._ssh_type_conn = MagicMock()
+    conn.receive = MagicMock()
+    conn._play_context.become = True
+    events = []
+    with patch.object(
+        conn, "_discover_platform", side_effect=lambda: events.append("discover")
+    ), patch.object(
+        conn, "_on_become", side_effect=lambda **kw: events.append("become")
+    ), patch.object(
+        conn, "_on_open_shell", side_effect=lambda: events.append("initialize")
+    ):
+        conn._connect()
+    assert events == ["discover", "become", "initialize"]
+    assert conn._ssh_type_conn._connect.call_count == 1
