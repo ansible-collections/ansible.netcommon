@@ -352,6 +352,58 @@ def test_network_cli_receive_libssh_remote_close_before_initial_prompt(conn):
     assert conn._connected is False
 
 
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        pytest.param([b"device#show x\nrule 680 action drop\x1b[m\ndevice#"], id="one-read"),
+        pytest.param(
+            [b"device#show x\nrule 680 action drop\x1b[", b"m\ndevice#"],
+            id="split-after-csi",
+        ),
+        pytest.param(
+            [b"device#show x\nrule 680 action drop\x1b", b"[m\ndevice#"],
+            id="split-after-esc",
+        ),
+        pytest.param(
+            [b"device#show x\nrule 680 action drop\x1b", b"[", b"m\ndevice#"],
+            id="split-over-three-reads",
+        ),
+        pytest.param(
+            [b"device#show x\nrule 680 action\x08", b"x drop\ndevice#"],
+            id="split-backspace",
+        ),
+    ],
+)
+def test_network_cli_send_libssh_ansi_split_across_reads(conn, chunks):
+    """An ANSI escape split across two reads is stripped like an unsplit one."""
+    mock__shell = _libssh_conn(conn)
+    conn._terminal.ansi_re = [
+        re.compile(rb"\x1b\[m"),
+        re.compile(rb"\x08."),
+    ]
+    mock__shell.read_bulk_response.side_effect = [*chunks, None]
+    mock__shell.is_eof = False
+
+    conn.send(b"show x")
+    assert conn._command_response == b"rule 680 action drop"
+
+
+def test_network_cli_send_libssh_ansi_split_prompt(conn):
+    """A prompt with an escape split across reads is still found and stripped."""
+    mock__shell = _libssh_conn(conn)
+    conn.set_options(direct={"terminal_stdout_re": [{"pattern": "device#$"}]})
+    conn._terminal.ansi_re = [re.compile(rb"\x1b\[m")]
+    mock__shell.read_bulk_response.side_effect = [
+        b"device#show x\nline one\ndevice\x1b[",
+        b"m#",
+        None,
+    ]
+    mock__shell.is_eof = False
+
+    conn.send(b"show x")
+    assert conn._command_response == b"line one"
+
+
 def test_network_cli_send_libssh_remote_close_when_close_fails(conn):
     """An error while closing the dead connection must not hide the real failure."""
     mock__shell = _libssh_conn(conn)

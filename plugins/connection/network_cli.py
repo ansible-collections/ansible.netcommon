@@ -1532,6 +1532,12 @@ class Connection(NetworkConnectionBase):
         strip_prompt=True,
     ):
         self._command_response = resp = b""
+        # ANSI codes are stripped per complete line: an escape sequence split
+        # across two reads only matches ansi_re once both halves are here, so
+        # the received bytes after the last newline stay unstripped in
+        # raw_tail and are stripped again, together with the next read.
+        stripped_lines = b""
+        raw_tail = b""
         command_prompt_matched = False
         handled = False
         errored_response = None
@@ -1564,7 +1570,12 @@ class Connection(NetworkConnectionBase):
                     self._raise_libssh_channel_closed(command, resp)
                 continue
             self._last_recv_window = self._strip(data)
-            resp += self._last_recv_window
+            raw_tail += data
+            line_end = raw_tail.rfind(b"\n") + 1
+            if line_end:
+                stripped_lines += self._strip(raw_tail[:line_end])
+                raw_tail = raw_tail[line_end:]
+            resp = stripped_lines + self._strip(raw_tail)
             self._window_count += 1
 
             self._log_messages("response-%s: %s" % (self._window_count, data))
