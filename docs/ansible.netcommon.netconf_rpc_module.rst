@@ -27,7 +27,8 @@ Requirements
 The below requirements are needed on the host that executes this module.
 
 - ncclient (>=v0.5.2)
-- jxmlease
+- jxmlease (for display=json)
+- xmltodict (for display=native)
 
 
 Parameters
@@ -70,6 +71,7 @@ Parameters
                                     <li>json</li>
                                     <li>pretty</li>
                                     <li>xml</li>
+                                    <li>native</li>
                         </ul>
                 </td>
                 <td>

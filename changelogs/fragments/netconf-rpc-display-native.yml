@@ -1,0 +1,2 @@
+minor_changes:
+  - netconf_rpc - add support for native output using using xmltodict, like netconf_get already has
