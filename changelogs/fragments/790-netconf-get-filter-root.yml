@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - "netconf_get - do not wrap a ``filter`` value whose root element is ``<filter>`` in a second ``<filter>`` element, so that several top-level subtrees can be requested at once (https://github.com/ansible-collections/ansible.netcommon/issues/790)."
