@@ -47,6 +47,8 @@ options:
         format the NETCONF server running on remote host should support xpath capability
         else it will result in an error. If the filter is in JSON format the xmltodict library
         should be installed on the control node for JSON to XML conversion.
+      - If the root element of the XML is C(filter), it is sent as the NETCONF filter element
+        itself. This allows several top-level subtrees to be retrieved with one request.
     type: raw
   display:
     description:
@@ -120,6 +122,15 @@ EXAMPLES = """
     display: pretty
     filter: <interface-configurations xmlns="http://cisco.com/ns/yang/Cisco-IOS-XR-ifmgr-cfg"></interface-configurations>
     lock: if-supported
+
+- name: Get several parts of the configuration with one request (iosxr)
+  ansible.netcommon.netconf_get:
+    source: running
+    filter: |
+      <filter>
+        <sr xmlns="http://cisco.com/ns/yang/Cisco-IOS-XR-segment-routing-ms-cfg"/>
+        <router xmlns="http://cisco.com/ns/yang/Cisco-IOS-XR-um-router-isis-cfg"/>
+      </filter>
 
 - name: Get system configuration data from running datastore state (junos)
   ansible.netcommon.netconf_get:
@@ -267,14 +278,15 @@ output:
       type: str
 """
 try:
-    from lxml.etree import tostring
+    from lxml.etree import XMLParser, XMLSyntaxError, fromstring, tostring
 except ImportError:
     from xml.etree.ElementTree import tostring
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.common.text.converters import to_text
+from ansible.module_utils.common.text.converters import to_bytes, to_text
 
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.netconf import (
+    NS_MAP,
     remove_namespaces,
 )
 from ansible_collections.ansible.netcommon.plugins.module_utils.network.common.utils import (
@@ -298,6 +310,27 @@ try:
     HAS_JXMLEASE = True
 except ImportError:
     HAS_JXMLEASE = False
+
+
+def get_subtree_filter_spec(filter):
+    """
+    Returns the ncclient filter specification for a subtree filter.
+
+    ncclient puts the value of a ("subtree", value) tuple inside a new <filter> element,
+    but sends a string as it is. The latter is used if the value already is a <filter>.
+    """
+    try:
+        root = fromstring(to_bytes(filter), XMLParser(huge_tree=True))
+    except XMLSyntaxError:
+        # invalid XML is reported by ncclient
+        return "subtree", filter
+
+    filter_tag = "{%s}filter" % NS_MAP["nc"]
+    if root.tag not in ("filter", filter_tag):
+        return "subtree", filter
+
+    root.tag = filter_tag
+    return to_text(tostring(root))
 
 
 def main():
@@ -384,7 +417,10 @@ def main():
             "It can be installed using `pip install jxmlease`"
         )
 
-    filter_spec = (filter_type, filter) if filter_type else None
+    if filter_type == "subtree":
+        filter_spec = get_subtree_filter_spec(filter)
+    else:
+        filter_spec = (filter_type, filter) if filter_type else None
 
     if source is not None:
         response = get_config(module, source, filter_spec, execute_lock)

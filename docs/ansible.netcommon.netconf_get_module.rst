@@ -76,6 +76,7 @@ Parameters
                 </td>
                 <td>
                         <div>This argument specifies the string which acts as a filter to restrict the portions of the data to be are retrieved from the remote device. If this option is not specified entire configuration or state data is returned in result depending on the value of <code>source</code> option. The <code>filter</code> value can be either XML string or XPath or JSON string or native python dictionary, if the filter is in XPath format the NETCONF server running on remote host should support xpath capability else it will result in an error. If the filter is in JSON format the xmltodict library should be installed on the control node for JSON to XML conversion.</div>
+                        <div>If the root element of the XML is <code>filter</code>, it is sent as the NETCONF filter element itself. This allows several top-level subtrees to be retrieved with one request.</div>
                 </td>
             </tr>
             <tr>
@@ -169,6 +170,15 @@ Examples
         display: pretty
         filter: <interface-configurations xmlns="http://cisco.com/ns/yang/Cisco-IOS-XR-ifmgr-cfg"></interface-configurations>
         lock: if-supported
+
+    - name: Get several parts of the configuration with one request (iosxr)
+      ansible.netcommon.netconf_get:
+        source: running
+        filter: |
+          <filter>
+            <sr xmlns="http://cisco.com/ns/yang/Cisco-IOS-XR-segment-routing-ms-cfg"/>
+            <router xmlns="http://cisco.com/ns/yang/Cisco-IOS-XR-um-router-isis-cfg"/>
+          </filter>
 
     - name: Get system configuration data from running datastore state (junos)
       ansible.netcommon.netconf_get:
