@@ -404,6 +404,68 @@ def test_network_cli_send_libssh_ansi_split_prompt(conn):
     assert conn._command_response == b"line one"
 
 
+def test_network_cli_send_libssh_long_line_restrip_is_bounded(conn):
+    """A long line with no newline is not re-stripped in full on every read."""
+    mock__shell = _libssh_conn(conn)
+    conn.set_options(
+        direct={
+            "terminal_stdout_re": [{"pattern": "device#$"}],
+            "persistent_buffer_read_timeout": 0,
+        }
+    )
+    conn._terminal.ansi_re = [re.compile(rb"\x1b\[m")]
+    chunk = b"x" * 996 + b"\x1b[m"
+    mock__shell.read_bulk_response.side_effect = [
+        b"device#show x\n",
+        *[chunk] * 200,
+        b"\ndevice#",
+        None,
+    ]
+    mock__shell.is_eof = False
+
+    with patch.object(conn, "_strip", wraps=conn._strip) as strip:
+        conn.send(b"show x")
+
+    assert conn._command_response == b"x" * 996 * 200
+    # 200 KB on one line; each read only re-strips the last few KB of it.
+    assert max(len(call.args[0]) for call in strip.call_args_list) < 16384
+
+
+def test_network_cli_send_libssh_long_line_cut_keeps_escapes(conn, monkeypatch):
+    """Cutting a long line never splits an escape, whatever the read sizes."""
+    monkeypatch.setattr(
+        "ansible_collections.ansible.netcommon.plugins.connection.network_cli."
+        "LIBSSH_UNSTRIPPED_TAIL",
+        16,
+    )
+    mock__shell = _libssh_conn(conn)
+    conn.set_options(
+        direct={
+            "terminal_stdout_re": [{"pattern": "device#$"}],
+            "persistent_buffer_read_timeout": 0,
+        }
+    )
+    ansi_re = [
+        re.compile(rb" \x08"),
+        re.compile(rb"\x1b\[\?1h\x1b="),
+        re.compile(rb"\x08."),
+        re.compile(rb"\x1b\[(\d+(;\d+)*)?m"),
+    ]
+    conn._terminal.ansi_re = ansi_re
+    line = b"ab\x1b[1;31mcd\x1b[?1h\x1b=ef \x08gh\x08xij\x1b[mkl" * 40
+    expected = line
+    for regex in ansi_re:
+        expected = regex.sub(b"", expected)
+    raw = b"device#show x\n" + line + b"\ndevice#"
+    # one byte per read, so every possible cut point is hit
+    mock__shell.read_bulk_response.side_effect = [raw[i : i + 1] for i in range(len(raw))] + [None]
+    mock__shell.is_eof = False
+
+    conn.send(b"show x")
+    assert b"\x1b" not in expected and b"\x08" not in expected
+    assert conn._command_response == expected
+
+
 def test_network_cli_send_libssh_remote_close_when_close_fails(conn):
     """An error while closing the dead connection must not hide the real failure."""
     mock__shell = _libssh_conn(conn)

@@ -404,6 +404,12 @@ PARAMIKO_DEPRECATION_MSG = (
 # SSH Options Regex for parsing proxy commands
 SETTINGS_REGEX = re.compile(r"(\w+)(?:\s*=\s*|\s+)(.+)")
 
+# receive_libssh() keeps the part of the response after the last newline
+# unstripped, so an ANSI escape split across reads is stripped once both halves
+# are there. A line that keeps growing without a newline is cut down to this
+# many trailing bytes, so each read re-strips a bounded amount.
+LIBSSH_UNSTRIPPED_TAIL = 4096
+
 # Base class for MissingHostKeyPolicy (paramiko may not be installed)
 _MissingHostKeyPolicy = object
 if paramiko:
@@ -1569,13 +1575,29 @@ class Connection(NetworkConnectionBase):
                 if self._libssh_channel_is_eof():
                     self._raise_libssh_channel_closed(command, resp)
                 continue
+            # Only a log/diagnostic view of this one read: an escape split
+            # across reads can still show up half stripped here. resp below is
+            # what prompt matching and the command output use.
             self._last_recv_window = self._strip(data)
             raw_tail += data
             line_end = raw_tail.rfind(b"\n") + 1
             if line_end:
                 stripped_lines += self._strip(raw_tail[:line_end])
                 raw_tail = raw_tail[line_end:]
-            resp = stripped_lines + self._strip(raw_tail)
+            stripped_tail = self._strip(raw_tail)
+            if len(raw_tail) > 2 * LIBSSH_UNSTRIPPED_TAIL:
+                # A long line with no newline yet: strip all but its last
+                # LIBSSH_UNSTRIPPED_TAIL bytes for good, so they are not
+                # stripped again on every read. Skip the cut if it splits a
+                # match that is already here; a later read will try again.
+                cut = len(raw_tail) - LIBSSH_UNSTRIPPED_TAIL
+                head = self._strip(raw_tail[:cut])
+                rest = self._strip(raw_tail[cut:])
+                if head + rest == stripped_tail:
+                    stripped_lines += head
+                    raw_tail = raw_tail[cut:]
+                    stripped_tail = rest
+            resp = stripped_lines + stripped_tail
             self._window_count += 1
 
             self._log_messages("response-%s: %s" % (self._window_count, data))
