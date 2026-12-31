@@ -1,0 +1,6 @@
+bugfixes:
+  - >-
+    Preserve the base image's ``/usr/bin/python3`` when building custom RHEL 9
+    execution environments. Remove generic Python RPM dependencies that pull in
+    Python 3.9 and replace the symlink, and declare ``lxml`` as a Python package
+    requirement (https://redhat.atlassian.net/browse/AAP-67513).
