@@ -558,7 +558,10 @@ class _ParamikoConnection:
         # Then try to get from parent connection (network_cli) for shared options
         if self._parent_connection is not None:
             try:
-                value = self._parent_connection.get_option(option)
+                if hostvars is not None:
+                    value = self._parent_connection.get_option(option, hostvars=hostvars)
+                else:
+                    value = self._parent_connection.get_option(option)
                 if value is not None:
                     return value
             except (KeyError, AttributeError):
@@ -592,11 +595,9 @@ class _ParamikoConnection:
 
     def get_options(self, hostvars=None):
         """Get all options as a dictionary."""
-        # Start with defaults
-        options = dict(self._PARAMIKO_DEFAULTS)
-        # Override with our stored options
-        options.update(self._paramiko_options)
-        return options
+        return {
+            option: self.get_option(option, hostvars=hostvars) for option in self._PARAMIKO_DEFAULTS
+        }
 
     def _cache_key(self):
         return "%s__%s__" % (self.get_option("remote_addr"), self.get_option("remote_user"))

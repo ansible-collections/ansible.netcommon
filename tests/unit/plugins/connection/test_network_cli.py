@@ -1107,6 +1107,157 @@ def test_paramiko_shim_var_options_ignores_unknown_keys():
         paramiko_conn.get_option("nonexistent_option")
 
 
+# --- paramiko shim: get_options parent fallback & persistent handoff (issue #826) ---
+
+
+def test_paramiko_get_options_falls_back_to_parent():
+    """get_options() resolves unset options through parent_connection, including falsy values."""
+    from ansible_collections.ansible.netcommon.plugins.connection.network_cli import (
+        _ParamikoConnection,
+    )
+
+    parent_values = {
+        "proxy_command": "ssh -W %h:%p bastion",
+        "host_key_checking": False,
+        "host_key_auto_add": False,
+    }
+
+    def fake_parent_get_option(option):
+        if option in parent_values:
+            return parent_values[option]
+        raise KeyError(option)
+
+    pc = PlayContext()
+    mock_parent = MagicMock()
+    mock_parent.get_option.side_effect = fake_parent_get_option
+
+    paramiko_conn = _ParamikoConnection(pc, "/dev/null", parent_connection=mock_parent)
+    opts = paramiko_conn.get_options()
+
+    assert opts["proxy_command"] == "ssh -W %h:%p bastion"
+    assert opts["host_key_checking"] is False
+    assert opts["host_key_auto_add"] is False
+    assert opts["port"] == 22
+
+
+def test_paramiko_get_options_explicit_overrides_parent():
+    """Explicitly set paramiko options take precedence over parent_connection in get_options()."""
+    from ansible_collections.ansible.netcommon.plugins.connection.network_cli import (
+        _ParamikoConnection,
+    )
+
+    pc = PlayContext()
+    mock_parent = MagicMock()
+    mock_parent.get_option.side_effect = lambda opt: {
+        "proxy_command": "ssh -W %h:%p parent-bastion",
+        "host_key_checking": False,
+    }.get(opt)
+
+    paramiko_conn = _ParamikoConnection(pc, "/dev/null", parent_connection=mock_parent)
+    paramiko_conn.set_option("proxy_command", "ssh -W %h:%p explicit-bastion")
+
+    opts = paramiko_conn.get_options()
+    assert opts["proxy_command"] == "ssh -W %h:%p explicit-bastion"
+    assert opts["host_key_checking"] is False
+
+
+def test_paramiko_get_options_without_parent_uses_defaults():
+    """When parent_connection is None, get_options() returns defaults merged with stored options."""
+    from ansible_collections.ansible.netcommon.plugins.connection.network_cli import (
+        _ParamikoConnection,
+    )
+
+    pc = PlayContext()
+    paramiko_conn = _ParamikoConnection(pc, "/dev/null", parent_connection=None)
+    paramiko_conn.set_option("port", 2222)
+
+    opts = paramiko_conn.get_options()
+    assert opts["port"] == 2222
+    assert opts["proxy_command"] is None
+    assert opts["host_key_checking"] is True
+    assert opts["host_key_auto_add"] is True
+
+
+def test_paramiko_get_options_forwards_hostvars_to_parent():
+    """get_options(hostvars=...) forwards hostvars to parent_connection.get_option()."""
+    from ansible_collections.ansible.netcommon.plugins.connection.network_cli import (
+        _ParamikoConnection,
+    )
+
+    pc = PlayContext()
+    mock_parent = MagicMock()
+    mock_parent.get_option.side_effect = lambda opt, hostvars=None: (
+        hostvars.get("ansible_paramiko_proxy_command")
+        if opt == "proxy_command" and hostvars
+        else None
+    )
+
+    paramiko_conn = _ParamikoConnection(pc, "/dev/null", parent_connection=mock_parent)
+    hostvars = {"ansible_paramiko_proxy_command": "ssh -W %h:%p hostvar-bastion"}
+    opts = paramiko_conn.get_options(hostvars=hostvars)
+
+    assert opts["proxy_command"] == "ssh -W %h:%p hostvar-bastion"
+
+
+def test_network_cli_paramiko_persistent_handoff_preserves_var_options(monkeypatch):
+    """Persistent connection handoff preserves inventory-var proxy and host key options."""
+    monkeypatch.setattr(terminal_loader, "get", lambda *a, **kw: MagicMock())
+
+    pc_task = PlayContext()
+    pc_task.network_os = "fakeos"
+    task_conn = connection_loader.get("ansible.netcommon.network_cli", pc_task, "/dev/null")
+    task_conn.set_options(
+        direct={"ssh_type": "paramiko"},
+        var_options={
+            "ansible_paramiko_proxy_command": "ssh -W %h:%p bastion",
+            "ansible_host_key_checking": False,
+        },
+    )
+
+    serialized_options = task_conn.get_options()
+    assert serialized_options["proxy_command"] == "ssh -W %h:%p bastion"
+    assert serialized_options["host_key_checking"] is False
+
+    pc_persistent = PlayContext()
+    pc_persistent.network_os = "fakeos"
+    persistent_conn = connection_loader.get(
+        "ansible.netcommon.network_cli", pc_persistent, "/dev/null"
+    )
+    persistent_conn.set_options(direct=serialized_options)
+
+    assert persistent_conn.ssh_type_conn.get_option("proxy_command") == "ssh -W %h:%p bastion"
+    assert persistent_conn.ssh_type_conn.get_option("host_key_checking") is False
+
+
+def test_network_cli_paramiko_persistent_handoff_preserves_env_options(monkeypatch):
+    """Persistent connection handoff preserves env-var proxy and host key options."""
+    monkeypatch.setenv("ANSIBLE_PARAMIKO_PROXY_COMMAND", "ssh -W %h:%p env-bastion")
+    monkeypatch.setenv("ANSIBLE_HOST_KEY_CHECKING", "False")
+    monkeypatch.setenv("ANSIBLE_HOST_KEY_AUTO_ADD", "False")
+    monkeypatch.setattr(terminal_loader, "get", lambda *a, **kw: MagicMock())
+
+    pc_task = PlayContext()
+    pc_task.network_os = "fakeos"
+    task_conn = connection_loader.get("ansible.netcommon.network_cli", pc_task, "/dev/null")
+    task_conn.set_options(direct={"ssh_type": "paramiko"})
+
+    serialized_options = task_conn.get_options()
+    assert serialized_options["proxy_command"] == "ssh -W %h:%p env-bastion"
+    assert serialized_options["host_key_checking"] is False
+    assert serialized_options["host_key_auto_add"] is False
+
+    pc_persistent = PlayContext()
+    pc_persistent.network_os = "fakeos"
+    persistent_conn = connection_loader.get(
+        "ansible.netcommon.network_cli", pc_persistent, "/dev/null"
+    )
+    persistent_conn.set_options(direct=serialized_options)
+
+    assert persistent_conn.ssh_type_conn.get_option("proxy_command") == "ssh -W %h:%p env-bastion"
+    assert persistent_conn.ssh_type_conn.get_option("host_key_checking") is False
+    assert persistent_conn.ssh_type_conn.get_option("host_key_auto_add") is False
+
+
 # --- transcript recording tests (PR #772) ---
 
 

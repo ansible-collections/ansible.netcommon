@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    network_cli - Resolve ``_ParamikoConnection.get_options()`` through ``get_option()``
+    so parent ``network_cli`` options such as ``proxy_command``, ``host_key_checking``,
+    and ``host_key_auto_add`` are preserved when serialized to persistent connections
+    (https://github.com/ansible-collections/ansible.netcommon/issues/826).
