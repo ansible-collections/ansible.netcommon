@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - network command conditionals - compare decimal thresholds numerically in ordered ``wait_for`` conditions instead of raising a type error.

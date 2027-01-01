@@ -212,8 +212,6 @@ class Conditional(object):
             return True
         elif value in BOOLEANS_FALSE:
             return False
-        elif re.match(r"^\d+\.d+$", value):
-            return float(value)
         elif re.match(r"^\d+$", value):
             return int(value)
         else:
@@ -264,16 +262,16 @@ class Conditional(object):
         return value != self.value
 
     def gt(self, value):
-        return self.number(value) > self.value
+        return self.number(value) > self.number(self.value)
 
     def ge(self, value):
-        return self.number(value) >= self.value
+        return self.number(value) >= self.number(self.value)
 
     def lt(self, value):
-        return self.number(value) < self.value
+        return self.number(value) < self.number(self.value)
 
     def le(self, value):
-        return self.number(value) <= self.value
+        return self.number(value) <= self.number(self.value)
 
     def contains(self, value):
         return str(self.value) in value
