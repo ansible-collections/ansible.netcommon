@@ -33,3 +33,22 @@ class TestNotKeyword(TestCase):
 
     def test_conditionals_w_not_keyword(self):
         assert c1(test_results) and c2(test_results) and c3(test_results)
+
+
+class TestDecimalThresholds(TestCase):
+    def test_ordered_comparisons_with_decimal_thresholds(self):
+        responses = [{"load": 10.25}]
+        for operator, threshold, expected in (
+            ("gt", "9.5", True),
+            ("le", "9.5", False),
+            ("ge", "10.25", True),
+            ("lt", "10.25", False),
+        ):
+            with self.subTest(operator=operator):
+                condition = Conditional("result[0].load %s %s" % (operator, threshold))
+                self.assertEqual(condition(responses), expected)
+
+    def test_decimal_text_keeps_its_spelling_for_string_comparisons(self):
+        for operator in ("eq", "contains", "matches"):
+            with self.subTest(operator=operator):
+                self.assertTrue(Conditional("result[0] %s 1.20" % operator)(["1.20"]))
