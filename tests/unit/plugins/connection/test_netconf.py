@@ -59,6 +59,7 @@ def test_netconf__connect():
     assert out == b"123456789"
     assert err == b""
     assert conn._connected is True
+    assert mock_manager.timeout == conn.get_option("persistent_command_timeout")
 
 
 @pytest.mark.parametrize(

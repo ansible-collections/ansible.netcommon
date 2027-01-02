@@ -1,0 +1,4 @@
+trivial:
+  - >-
+    netconf - set the command timeout with the public ``timeout`` property of the ncclient manager
+    (https://github.com/ansible-collections/ansible.netcommon/issues/845).

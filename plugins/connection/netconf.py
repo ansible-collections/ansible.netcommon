@@ -452,7 +452,7 @@ class Connection(NetworkConnectionBase):
             self._manager = manager.connect(**params)
             self._manager.huge_tree = True
 
-            self._manager._timeout = self.get_option("persistent_command_timeout")
+            self._manager.timeout = self.get_option("persistent_command_timeout")
         except SSHUnknownHostError as exc:
             raise AnsibleConnectionFailure(to_native(exc))
         except AuthenticationError as exc:
